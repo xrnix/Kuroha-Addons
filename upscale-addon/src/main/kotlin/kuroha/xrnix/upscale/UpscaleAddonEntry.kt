@@ -63,7 +63,10 @@ object UpscaleAddonEntry {
 			ortSession?.let { return@synchronized it }
 			val t0 = System.currentTimeMillis()
 			val env = ortEnv ?: OrtEnvironment.getEnvironment().also { ortEnv = it }
-			val modelBytes = addonContext.assets.open(MODEL_ASSET).use { it.readBytes() }
+			val modelStream = UpscaleAddonEntry::class.java.classLoader
+				?.getResourceAsStream("assets/$MODEL_ASSET")
+				?: addonContext.assets.open(MODEL_ASSET)
+			val modelBytes = modelStream.use { it.readBytes() }
 			val opts = OrtSession.SessionOptions().apply {
 				setIntraOpNumThreads(4)
 				setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
