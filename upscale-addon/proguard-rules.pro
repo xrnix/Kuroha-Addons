@@ -1,0 +1,3 @@
+-keep class kuroha.xrnix.upscale.UpscaleAddonEntry { *; }
+-keep class ai.onnxruntime.** { *; }
+-dontwarn ai.onnxruntime.**

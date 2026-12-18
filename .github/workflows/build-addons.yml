@@ -1,0 +1,72 @@
+name: Build & Release Kuroha Add-ons
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Optional GitHub release tag to publish/update (e.g. v1.1.0)'
+        required: false
+        default: ''
+        type: string
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-addons:
+    name: Build Translate & Upscale Add-ons
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Make Gradle script executable
+        run: chmod +x ./gradlew
+
+      - name: Build release add-on APKs
+        run: ./gradlew :translate-addon:assembleRelease :upscale-addon:assembleRelease --stacktrace
+
+      - name: Inspect built add-on APKs
+        run: |
+          ls -lh translate-addon/build/outputs/apk/release/*.apk upscale-addon/build/outputs/apk/release/*.apk
+
+      - name: Upload add-on APKs as workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: kuroha-addons-apks
+          path: |
+            translate-addon/build/outputs/apk/release/kuroha-translate-addon.apk
+            upscale-addon/build/outputs/apk/release/kuroha-upscale-addon.apk
+          retention-days: 14
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.release_tag != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.release_tag != '' && inputs.release_tag || github.ref_name }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" \
+              translate-addon/build/outputs/apk/release/kuroha-translate-addon.apk \
+              upscale-addon/build/outputs/apk/release/kuroha-upscale-addon.apk \
+              --clobber
+          else
+            gh release create "$TAG" \
+              translate-addon/build/outputs/apk/release/kuroha-translate-addon.apk \
+              upscale-addon/build/outputs/apk/release/kuroha-upscale-addon.apk \
+              --title "Kuroha Add-ons $TAG" \
+              --notes "In-app dynamic add-ons for Kuroha: Translate (ML Kit OCR + offline Translate) and Upscaling (ONNX Runtime Anime4K-GAN-x2 neural super-resolution + AGSL GPU shaders)."
+          fi

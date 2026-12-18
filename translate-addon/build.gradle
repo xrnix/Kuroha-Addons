@@ -1,0 +1,110 @@
+plugins {
+	id 'com.android.application'
+	id 'kotlin-android'
+}
+
+def readSecret = { String fileKey, String envKey ->
+	def props = new Properties()
+	def file = rootProject.file('local.properties')
+	if (file.exists()) {
+		file.withInputStream { props.load(it) }
+	}
+	def value = (props.getProperty(fileKey) ?: System.getenv(envKey) ?: '').trim()
+	while (value.length() > 1 && (value.startsWith("'") || value.startsWith('"'))
+		&& value.charAt(0) == value.charAt(value.length() - 1)) {
+		value = value.substring(1, value.length() - 1).trim()
+	}
+	return value
+}
+
+android {
+	compileSdk = 37
+	buildToolsVersion = '36.0.0'
+	namespace = 'kuroha.xrnix.translate'
+
+	defaultConfig {
+		applicationId 'kuroha.xrnix.translate'
+		minSdk = 26
+		targetSdk = 37
+		versionCode = 100
+		versionName = '1.0.0'
+		ndk {
+			abiFilters 'armeabi-v7a', 'arm64-v8a'
+		}
+	}
+
+	signingConfigs {
+		release {
+			def keystorePath = readSecret('signing_keystore_path', 'KEYSTORE_PATH') ?: 'release.keystore'
+			def keystoreFile = rootProject.file(keystorePath)
+			if (keystoreFile.exists()) {
+				storeFile keystoreFile
+				storePassword readSecret('signing_keystore_password', 'KEYSTORE_PASSWORD') ?: 'kuroha123'
+				keyAlias readSecret('signing_key_alias', 'KEY_ALIAS') ?: 'kuroha'
+				keyPassword readSecret('signing_key_password', 'KEY_PASSWORD') ?: 'kuroha123'
+			} else {
+				initWith(signingConfigs.debug)
+			}
+		}
+	}
+
+	buildTypes {
+		release {
+			signingConfig signingConfigs.release
+			minifyEnabled true
+			shrinkResources false
+			proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+		}
+	}
+
+	packaging {
+		jniLibs {
+			useLegacyPackaging = true
+			pickFirsts += ['**/libc++_shared.so']
+		}
+		resources {
+			excludes += [
+				'META-INF/README.md',
+				'META-INF/NOTICE*',
+				'META-INF/LICENSE*',
+				'META-INF/DEPENDENCIES',
+				'META-INF/*.version',
+				'**/*.proto',
+			]
+		}
+	}
+
+	sourceSets {
+		main.java.srcDirs += 'src/main/kotlin/'
+	}
+
+	compileOptions {
+		sourceCompatibility JavaVersion.VERSION_17
+		targetCompatibility JavaVersion.VERSION_17
+	}
+
+	kotlinOptions {
+		jvmTarget = JavaVersion.VERSION_17.toString()
+	}
+
+	applicationVariants.configureEach { variant ->
+		if (variant.buildType.name == 'release') {
+			variant.outputs.each { output ->
+				output.outputFileName = "kuroha-translate-addon.apk"
+			}
+		}
+	}
+}
+
+tasks.matching { it.name.contains("AarMetadata") }.configureEach {
+	enabled = false
+}
+
+dependencies {
+	implementation libs.kotlin.stdlib
+	implementation libs.mlkit.text.latin
+	implementation libs.mlkit.text.japanese
+	implementation libs.mlkit.text.korean
+	implementation libs.mlkit.text.chinese
+	implementation libs.mlkit.translate
+}
