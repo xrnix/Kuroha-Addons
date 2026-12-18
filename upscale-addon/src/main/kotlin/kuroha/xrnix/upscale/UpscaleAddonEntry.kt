@@ -12,7 +12,8 @@ import android.os.Build
 import android.util.Half
 import android.util.Log
 import android.view.View
-import java.nio.ShortBuffer
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.Collections
 import kotlin.math.max
 import kotlin.math.min
@@ -148,9 +149,12 @@ object UpscaleAddonEntry {
 					}
 
 					val shape = longArrayOf(1L, 3L, inH.toLong(), inW.toLong())
+					val byteBuf = ByteBuffer.allocateDirect(inFp16.size * 2).order(ByteOrder.nativeOrder())
+					byteBuf.asShortBuffer().put(inFp16)
+					byteBuf.rewind()
 					val tensor = OnnxTensor.createTensor(
 						env,
-						ShortBuffer.wrap(inFp16),
+						byteBuf,
 						shape,
 						OnnxJavaType.FLOAT16,
 					)
@@ -161,7 +165,7 @@ object UpscaleAddonEntry {
 							val oH = outShape[2].toInt()
 							val oW = outShape[3].toInt()
 							val outPlane = oW * oH
-							val outBuf = outTensor.shortBuffer
+							val outBuf = outTensor.byteBuffer.order(ByteOrder.nativeOrder()).asShortBuffer()
 
 							val copyH = min(tileCoreH * scale, oH - padTop * scale)
 							val copyW = min(tileCoreW * scale, oW - padLeft * scale)
